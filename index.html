@@ -18,6 +18,12 @@
   #msg { position: fixed; inset: 0; display: grid; place-items: center;
     text-align: center; padding: 16px; font-size: 16px; line-height: 1.6; }
   #msg a { color: #c6f432; }
+  #crmUpdate { position: fixed; z-index: 10; top: 10px; left: 50%; transform: translateX(-50%);
+    max-width: calc(100% - 32px); box-sizing: border-box; padding: 10px 14px; border-radius: 12px;
+    background: #1b2410; border: 1px solid #4d6b12; color: #e8f5c8; font-size: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #crmUpdate button { margin-left: 8px; padding: 6px 12px; border: 0; border-radius: 8px;
+    background: #c6f432; color: #0a0d12; font: inherit; font-weight: 600; cursor: pointer; }
   #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0;
     display: none; background: #050608; }
 </style>
@@ -41,6 +47,33 @@ function store(action, value) {
     if (action === 'clear') localStorage.removeItem(TOKEN_KEY);
   } catch (e) {}
   return null;
+}
+
+// Αντίγραφο της σελίδας του CRM στον browser: το CRM ανοίγει αμέσως και
+// ελέγχει στο παρασκήνιο αν υπάρχει νεότερη έκδοση.
+const PAGE_KEY = 'crm_page';
+
+function pageCache(action, value) {
+  try {
+    if (action === 'get') return JSON.parse(localStorage.getItem(PAGE_KEY) || 'null');
+    if (action === 'set') localStorage.setItem(PAGE_KEY, JSON.stringify(value));
+    if (action === 'clear') localStorage.removeItem(PAGE_KEY);
+  } catch (e) {
+    try { localStorage.removeItem(PAGE_KEY); } catch (ignored) {}
+  }
+  return null;
+}
+
+function offerUpdate(html) {
+  if (document.getElementById('crmUpdate')) return;
+  const bar = document.createElement('div');
+  bar.id = 'crmUpdate';
+  bar.innerHTML = 'Υπάρχει νέα έκδοση του CRM. <button type="button">Ανανέωση</button>';
+  bar.querySelector('button').onclick = function() {
+    bar.remove();
+    show(withGateway(html));
+  };
+  document.body.appendChild(bar);
 }
 
 async function api(body) {
@@ -68,6 +101,7 @@ function show(html) {
 
 window.crmExpired = function() {
   store('clear');
+  pageCache('clear');
   location.replace(location.pathname);
 };
 
@@ -111,10 +145,30 @@ async function start() {
   const token = store('get');
 
   if (token) {
+    const cached = pageCache('get');
+
+    if (cached && cached.token === token && cached.html) {
+      show(withGateway(cached.html));
+
+      api({ op: 'page', token: token }).then(function(page) {
+        if (page.ok) {
+          if (page.data.html !== cached.html) {
+            pageCache('set', { token: token, html: page.data.html });
+            offerUpdate(page.data.html);
+          }
+        } else if (page.expired) {
+          window.crmExpired();
+        }
+      }).catch(function() {});
+
+      return;
+    }
+
     msg.textContent = 'Φόρτωση CRM…';
     const page = await api({ op: 'page', token: token });
 
     if (page.ok) {
+      pageCache('set', { token: token, html: page.data.html });
       show(withGateway(page.data.html));
       return;
     }

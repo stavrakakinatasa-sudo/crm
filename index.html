@@ -119,6 +119,12 @@ async function start() {
       return;
     }
 
+    // Αποσύνδεση μόνο αν πραγματικά έληξε η σύνδεση
+    if (!page.expired) {
+      say('Το CRM δεν απάντησε σωστά: ' + String(page.error || 'άγνωστο σφάλμα').replace(/[<>&]/g, '') + '.');
+      return;
+    }
+
     store('clear');
   }
 

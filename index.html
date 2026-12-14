@@ -182,10 +182,25 @@ async function start() {
     store('clear');
   }
 
-  const login = await api({ op: 'login' });
+  // Έως 3 προσπάθειες (το Google αργεί καμιά φορά να απαντήσει)
+  let login = null, problem = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      login = await api({ op: 'login' });
+      if (login && login.ok) break;
+      problem = String((login && login.error) || 'κενή απάντηση');
+    } catch (error) {
+      login = null;
+      problem = String((error && error.message) || error);
+    }
+    if (attempt === 2) break;
+    msg.textContent = 'Φόρτωση σύνδεσης… (προσπάθεια ' + (attempt + 2) + ')';
+    await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
+  }
 
-  if (!login.ok) {
-    say('Δεν ήταν δυνατή η φόρτωση της σύνδεσης.');
+  if (!login || !login.ok) {
+    say('Δεν ήταν δυνατή η φόρτωση της σύνδεσης.<br><small style="opacity:.7">Λεπτομέρεια: ' +
+      problem.replace(/[<>&]/g, '').slice(0, 200) + '</small>');
     return;
   }
 

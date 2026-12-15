@@ -113,6 +113,8 @@ function withGateway(html) {
   return html.replace('<head>', () => '<head>\n' + setup);
 }
 
+const startedAt = Date.now();
+
 async function start() {
 
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL)) {
@@ -154,7 +156,10 @@ async function start() {
         if (page.ok) {
           if (page.data.html !== cached.html) {
             pageCache('set', { token: token, html: page.data.html });
-            offerUpdate(page.data.html);
+            // Νέα έκδοση: αν μόλις άνοιξε (λίγα δευτερόλεπτα), μπαίνει
+            // αυτόματα· αλλιώς εμφανίζεται κουμπί «Ανανέωση»
+            if (Date.now() - startedAt < 15000) show(withGateway(page.data.html));
+            else offerUpdate(page.data.html);
           }
         } else if (page.expired) {
           window.crmExpired();
